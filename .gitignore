@@ -1,6 +1,9 @@
 node_modules/
 chunks/
 out/
+*.tar.gz
+public/*
+!public/.gitkeep
 list.txt
 vlist.txt
 alist.txt

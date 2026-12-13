@@ -3,6 +3,10 @@ name: Render Remotion (parallel)
 on:
   workflow_dispatch:
     inputs:
+      assets_key:
+        description: "Object key aset di R2, mis. tafsir-an-nas/assets.tar.gz"
+        default: ""
+        type: string
       chunks:
         description: "Jumlah potongan paralel (maks 20 di akun free)"
         default: "12"
@@ -32,6 +36,17 @@ jobs:
       total_frames: ${{ steps.plan.outputs.total_frames }}
     steps:
       - uses: actions/checkout@v4
+      - name: Download assets from R2
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ACCOUNT_ID: ${{ vars.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+          ASSETS_KEY: ${{ inputs.assets_key }}
+        run: |
+          test -n "$ASSETS_KEY" || { echo "assets_key kosong"; exit 1; }
+          aws s3 cp "s3://${R2_BUCKET}/${ASSETS_KEY}" assets.tar.gz --endpoint-url "https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
+          tar -xzf assets.tar.gz
       - id: plan
         env:
           CHUNKS_INPUT: ${{ inputs.chunks }}
@@ -68,8 +83,17 @@ jobs:
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          lfs: true
+      - name: Download assets from R2
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ACCOUNT_ID: ${{ vars.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+          ASSETS_KEY: ${{ inputs.assets_key }}
+        run: |
+          test -n "$ASSETS_KEY" || { echo "assets_key kosong"; exit 1; }
+          aws s3 cp "s3://${R2_BUCKET}/${ASSETS_KEY}" assets.tar.gz --endpoint-url "https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
+          tar -xzf assets.tar.gz
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -125,3 +149,20 @@ jobs:
           name: final-video
           path: final.mp4
           retention-days: 7
+
+  cleanup:
+    needs: combine
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Delete assets from R2
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ACCOUNT_ID: ${{ vars.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+          ASSETS_KEY: ${{ inputs.assets_key }}
+        run: |
+          aws s3 rm "s3://${R2_BUCKET}/${ASSETS_KEY}" --endpoint-url "https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com" || true
+          echo "assets cleanup done (best effort)"
