@@ -19,6 +19,10 @@ on:
         description: "x264 preset"
         default: "veryfast"
         type: string
+      keep_assets:
+        description: "Jangan hapus aset dari R2 setelah run (debug)"
+        default: "false"
+        type: string
 
 permissions:
   contents: read
@@ -40,6 +44,8 @@ jobs:
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
           R2_ACCOUNT_ID: ${{ vars.R2_ACCOUNT_ID }}
           R2_BUCKET: ${{ vars.R2_BUCKET }}
           ASSETS_KEY: ${{ inputs.assets_key }}
@@ -92,6 +98,8 @@ jobs:
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
           R2_ACCOUNT_ID: ${{ vars.R2_ACCOUNT_ID }}
           R2_BUCKET: ${{ vars.R2_BUCKET }}
           ASSETS_KEY: ${{ inputs.assets_key }}
@@ -162,7 +170,7 @@ jobs:
 
   cleanup:
     needs: combine
-    if: always()
+    if: always() && inputs.keep_assets != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -170,6 +178,8 @@ jobs:
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
           R2_ACCOUNT_ID: ${{ vars.R2_ACCOUNT_ID }}
           R2_BUCKET: ${{ vars.R2_BUCKET }}
           ASSETS_KEY: ${{ inputs.assets_key }}
