@@ -45,7 +45,12 @@ jobs:
           ASSETS_KEY: ${{ inputs.assets_key }}
         run: |
           test -n "$ASSETS_KEY" || { echo "assets_key kosong"; exit 1; }
-          aws s3 cp "s3://${R2_BUCKET}/${ASSETS_KEY}" assets.tar.gz --endpoint-url "https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
+          for attempt in 1 2 3 4; do
+            aws s3 cp "s3://${R2_BUCKET}/${ASSETS_KEY}" assets.tar.gz --endpoint-url "https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com" && break
+            echo "download attempt $attempt failed, retrying..."
+            sleep $((attempt * 20))
+          done
+          test -s assets.tar.gz
           tar -xzf assets.tar.gz
       - id: plan
         env:
@@ -78,7 +83,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 180
     strategy:
-      max-parallel: 16
+      max-parallel: 8
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
@@ -92,7 +97,12 @@ jobs:
           ASSETS_KEY: ${{ inputs.assets_key }}
         run: |
           test -n "$ASSETS_KEY" || { echo "assets_key kosong"; exit 1; }
-          aws s3 cp "s3://${R2_BUCKET}/${ASSETS_KEY}" assets.tar.gz --endpoint-url "https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
+          for attempt in 1 2 3 4; do
+            aws s3 cp "s3://${R2_BUCKET}/${ASSETS_KEY}" assets.tar.gz --endpoint-url "https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com" && break
+            echo "download attempt $attempt failed, retrying..."
+            sleep $((attempt * 20))
+          done
+          test -s assets.tar.gz
           tar -xzf assets.tar.gz
       - uses: actions/setup-node@v4
         with:
