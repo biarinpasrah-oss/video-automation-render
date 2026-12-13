@@ -51,11 +51,29 @@ jobs:
           ASSETS_KEY: ${{ inputs.assets_key }}
         run: |
           test -n "$ASSETS_KEY" || { echo "assets_key kosong"; exit 1; }
-          for attempt in 1 2 3 4; do
-            aws s3 cp "s3://${R2_BUCKET}/${ASSETS_KEY}" assets.tar.gz --endpoint-url "https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com" && break
-            echo "download attempt $attempt failed, retrying..."
-            sleep $((attempt * 20))
-          done
+          python3 -m pip install -q --break-system-packages boto3
+          python3 - <<'PY'
+          import os, time, boto3
+          s3 = boto3.client(
+              "s3",
+              endpoint_url=f"https://{os.environ['R2_ACCOUNT_ID']}.r2.cloudflarestorage.com",
+              aws_access_key_id=os.environ["AWS_ACCESS_KEY_ID"],
+              aws_secret_access_key=os.environ["AWS_SECRET_ACCESS_KEY"],
+              region_name="auto",
+          )
+          last = None
+          for attempt in range(1, 5):
+              try:
+                  s3.download_file(os.environ["R2_BUCKET"], os.environ["ASSETS_KEY"], "assets.tar.gz")
+                  print("assets download ok, attempt", attempt)
+                  break
+              except Exception as e:
+                  last = e
+                  print("download attempt", attempt, "failed:", e)
+                  time.sleep(20 * attempt)
+          else:
+              raise last
+          PY
           test -s assets.tar.gz
           tar -xzf assets.tar.gz
       - id: plan
@@ -105,11 +123,29 @@ jobs:
           ASSETS_KEY: ${{ inputs.assets_key }}
         run: |
           test -n "$ASSETS_KEY" || { echo "assets_key kosong"; exit 1; }
-          for attempt in 1 2 3 4; do
-            aws s3 cp "s3://${R2_BUCKET}/${ASSETS_KEY}" assets.tar.gz --endpoint-url "https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com" && break
-            echo "download attempt $attempt failed, retrying..."
-            sleep $((attempt * 20))
-          done
+          python3 -m pip install -q --break-system-packages boto3
+          python3 - <<'PY'
+          import os, time, boto3
+          s3 = boto3.client(
+              "s3",
+              endpoint_url=f"https://{os.environ['R2_ACCOUNT_ID']}.r2.cloudflarestorage.com",
+              aws_access_key_id=os.environ["AWS_ACCESS_KEY_ID"],
+              aws_secret_access_key=os.environ["AWS_SECRET_ACCESS_KEY"],
+              region_name="auto",
+          )
+          last = None
+          for attempt in range(1, 5):
+              try:
+                  s3.download_file(os.environ["R2_BUCKET"], os.environ["ASSETS_KEY"], "assets.tar.gz")
+                  print("assets download ok, attempt", attempt)
+                  break
+              except Exception as e:
+                  last = e
+                  print("download attempt", attempt, "failed:", e)
+                  time.sleep(20 * attempt)
+          else:
+              raise last
+          PY
           test -s assets.tar.gz
           tar -xzf assets.tar.gz
       - uses: actions/setup-node@v4
