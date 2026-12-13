@@ -106,6 +106,7 @@ jobs:
           pattern: chunk-*
           merge-multiple: true
           path: chunks
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
       - run: |
           : > vlist.txt; : > alist.txt
           for f in $(ls chunks/chunk-*.ts | sort -V); do
