@@ -1,0 +1,10 @@
+node_modules/
+chunks/
+out/
+list.txt
+vlist.txt
+alist.txt
+video-joined.mp4
+audio-joined.wav
+final.mp4
+.remotion/

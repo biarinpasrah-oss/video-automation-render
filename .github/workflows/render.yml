@@ -1,0 +1,124 @@
+name: Render Remotion (parallel)
+
+on:
+  workflow_dispatch:
+    inputs:
+      chunks:
+        description: "Jumlah potongan paralel (maks 20 di akun free)"
+        default: "12"
+        type: string
+      crf:
+        description: "CRF x264 (18 = kualitas seperti lokal)"
+        default: "18"
+        type: string
+      preset:
+        description: "x264 preset"
+        default: "veryfast"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: render-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      total_frames: ${{ steps.plan.outputs.total_frames }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: plan
+        env:
+          CHUNKS_INPUT: ${{ inputs.chunks }}
+        run: |
+          python3 - <<'PY'
+          import json, math, os
+          tl = json.load(open("public/timeline.json"))
+          fps = tl.get("fps") or 30
+          total = max(1, round(float(tl["duration"]) * fps))
+          want = max(1, int(os.environ.get("CHUNKS_INPUT") or "12"))
+          n = min(want, total)
+          per = math.ceil(total / n)
+          include = []
+          start = 0
+          i = 0
+          while start < total:
+              end = min(start + per - 1, total - 1)
+              include.append({"i": i, "start": start, "end": end})
+              start = end + 1
+              i += 1
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write(f"matrix={json.dumps({'include': include})}\n")
+              f.write(f"total_frames={total}\n")
+          print(f"total_frames={total} chunks={len(include)} frames_per_chunk~{per}")
+          PY
+
+  render:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      max-parallel: 16
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - env:
+          CRF: ${{ inputs.crf }}
+          PRESET: ${{ inputs.preset }}
+          START: ${{ matrix.start }}
+          END: ${{ matrix.end }}
+          IDX: ${{ matrix.i }}
+        run: |
+          mkdir -p chunks
+          npx remotion render src/index.ts Main "chunks/chunk-${IDX}.ts" \
+            --codec=h264-ts --audio-codec=pcm-16 \
+            --crf="$CRF" --x264-preset="$PRESET" \
+            --frames="${START}-${END}" --concurrency=4 --enforce-audio-track \
+            --separate-audio-to="chunks/chunk-${IDX}.wav"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chunk-${{ matrix.i }}
+          path: |
+            chunks/chunk-${{ matrix.i }}.ts
+            chunks/chunk-${{ matrix.i }}.wav
+          retention-days: 2
+
+  combine:
+    needs: render
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: chunk-*
+          merge-multiple: true
+          path: chunks
+      - run: |
+          : > vlist.txt; : > alist.txt
+          for f in $(ls chunks/chunk-*.ts | sort -V); do
+            echo "file '$PWD/$f'" >> vlist.txt
+          done
+          for f in $(ls chunks/chunk-*.wav | sort -V); do
+            echo "file '$PWD/$f'" >> alist.txt
+          done
+          cat vlist.txt alist.txt
+          ffmpeg -y -v error -f concat -safe 0 -i vlist.txt -c copy video-joined.mp4
+          ffmpeg -y -v error -f concat -safe 0 -i alist.txt -c copy audio-joined.wav
+          ffmpeg -y -v error -i video-joined.mp4 -i audio-joined.wav -c:v copy -c:a aac -b:a 160k -movflags +faststart final.mp4
+          ffprobe -v error -show_entries format=duration -of csv=p=0 final.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: final-video
+          path: final.mp4
+          retention-days: 7
